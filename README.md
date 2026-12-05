@@ -38,3 +38,12 @@ Par défaut : la langue du système si elle est disponible, sinon l'anglais. Pou
 - Méthodes : débit d'air (MAF + lambda) ou injecteurs (catalogue + PID d'activité des injecteurs).
 - Étalonnage plein à plein : Réglages › Carburant › Étalonnage. Le facteur est conservé après redémarrage et appliqué à toutes les valeurs de consommation (téléphone et montre).
 - Le catalogue d'injecteurs donne des débits indicatifs ; l'étalonnage corrige l'écart restant.
+
+## Montres rondes et rectangulaires
+Réglages › Montre › Forme de la montre : Automatique (détectée), Ronde ou Rectangulaire.
+En mode rectangulaire : cadran en haut, valeur en gros dessous, cartes plein écran avec coins moins arrondis.
+
+## Connexion Bluetooth (v. corrigée)
+- Détection automatique : essaie le dernier boîtier qui a marché, puis les appareils nommés OBD / ELM / V-LINK…, puis les appareils « non catégorisés », puis les autres appareils appairés.
+- Trois méthodes de connexion par appareil (SPP, SPP non sécurisé, canal RFCOMM 1).
+- Réglages › Boîtier › « Journal de connexion » : montre chaque essai et l'erreur exacte (bouton « Copier le journal »).

@@ -88,13 +88,19 @@ private fun BoxSection(app: AppState, onSim: () -> Unit) {
         if (info.isNotEmpty()) Text(info, fontSize = 11.sp, color = GaugeGrey)
         OutlinedButton({ Telemetry.reconnect.value = true }) { Text("Reconnecter maintenant") }
     }
+    val diag by Telemetry.diag.collectAsState()
+    Section("Journal de connexion") {
+        if (diag.isEmpty()) Text("Rien pour l'instant.", fontSize = 12.sp, color = GaugeGrey)
+        else Text(diag.takeLast(12).joinToString("\n"), fontSize = 11.sp, color = GaugeGrey)
+        if (diag.isNotEmpty()) OutlinedButton({ (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("journal", diag.joinToString("\n"))) }) { Text("Copier le journal") }
+    }
     Section("Protocole") {
         ProtoMode.values().forEach { m -> OptionCard(m.label, m.desc, s.proto == m) { app.updateSettings(s.copy(proto = m)); Telemetry.reconnect.value = true } }
     }
     Section("Boîtier ELM327") {
         Text("Appairer d'abord le boîtier dans les réglages Bluetooth d'Android (code 1234 ou 0000), puis le choisir ici.", fontSize = 12.sp, color = GaugeGrey)
         OutlinedButton({ ctx.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }) { Text("Ouvrir les réglages Bluetooth") }
-        OptionCard("Détection automatique", "Premier appareil nommé OBD, ELM, V-LINK, VGATE…", s.deviceMac.isEmpty()) { app.updateSettings(s.copy(deviceMac = "")) }
+        OptionCard("Détection automatique", "Essaie les appareils appairés (OBD, ELM, V-LINK… d'abord) jusqu'à trouver le boîtier.", s.deviceMac.isEmpty()) { app.updateSettings(s.copy(deviceMac = "")) }
         devices.forEach { (n, a) -> OptionCard(n, a, s.deviceMac == a) { app.updateSettings(s.copy(deviceMac = a)) } }
         if (devices.isEmpty()) Text("Aucun appareil appairé (ou permission Bluetooth refusée).", fontSize = 12.sp, color = GaugeAmber)
     }
@@ -274,6 +280,11 @@ private fun WatchSection(app: AppState) {
         Text("${(s.watchScale * 100).roundToInt()} %")
         Slider(s.watchScale.toFloat(), { app.updateSettings(s.copy(watchScale = (it * 20).roundToInt() / 20.0)) }, valueRange = 0.6f..1.6f)
         Text("100 % = cadran ajusté à l'écran. Au-delà, il déborde légèrement pour mieux remplir l'écran rond. Réglable aussi sur la montre.", fontSize = 12.sp, color = GaugeGrey)
+    }
+    Section("Forme de la montre") {
+        OptionCard("Automatique", "Détectée par la montre (ronde ou rectangulaire).", s.watchShape == "auto") { app.updateSettings(s.copy(watchShape = "auto")) }
+        OptionCard("Ronde", "Valeur dans le cadran, textes réduits, tout centré.", s.watchShape == "round") { app.updateSettings(s.copy(watchShape = "round")) }
+        OptionCard("Rectangulaire", "Mise en page pour montres carrées ou rectangulaires : cadran en haut, valeur en gros dessous.", s.watchShape == "rect") { app.updateSettings(s.copy(watchShape = "rect")) }
     }
     Section("Montée en température") {
         Text("Source et seuils de la jauge de chauffe. Elle s'affiche sur les cadrans où « Afficher la montée en température » est coché : bleu → rouge pendant la chauffe, clignote en vert quand c'est prêt (avec vibration) puis disparaît ; clignote en rouge en cas de surchauffe.", fontSize = 12.sp, color = GaugeGrey)

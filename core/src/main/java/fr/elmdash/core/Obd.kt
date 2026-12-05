@@ -15,12 +15,30 @@ import java.util.UUID
 fun bondedDevices(ctx: Context): List<BluetoothDevice> =
     runCatching { ctx.getSystemService(BluetoothManager::class.java).adapter?.bondedDevices?.toList() }.getOrNull() ?: emptyList()
 
+fun deviceLabel(d: BluetoothDevice): String = (runCatching { d.name }.getOrNull() ?: "?") + " (" + d.address + ")"
+
 @SuppressLint("MissingPermission")
-fun findBonded(ctx: Context, mac: String): BluetoothDevice? {
+fun findBonded(ctx: Context, mac: String): BluetoothDevice? = bondedDevices(ctx).firstOrNull { it.address == mac }
+
+/**
+ * Appareils à essayer, dans l'ordre. Boîtier choisi dans les réglages : lui seul.
+ * Détection automatique : le dernier qui a marché, puis les noms connus (OBD, ELM, V-LINK…), puis les appareils « non catégorisés »
+ * (cas des ELM327 de base), puis tous les autres sauf casques, téléphones et ordinateurs.
+ */
+@SuppressLint("MissingPermission")
+fun candidateDevices(ctx: Context, mac: String, lastGood: String): List<BluetoothDevice> {
     val l = bondedDevices(ctx)
-    if (mac.isNotEmpty()) return l.firstOrNull { it.address == mac }
-    val hints = listOf("OBD", "ELM", "V-LINK", "VLINK", "VGATE", "VEEPEAK", "OBDLINK", "KONNWEI")
-    return l.firstOrNull { d -> hints.any { (runCatching { d.name }.getOrNull() ?: "").uppercase().contains(it) } }
+    if (mac.isNotEmpty()) return l.filter { it.address == mac }
+    val hints = listOf("OBD", "ELM", "V-LINK", "VLINK", "VGATE", "VEEPEAK", "KONNWEI", "ICAR", "CAN", "SCAN", "DIAG")
+    fun name(d: BluetoothDevice) = (runCatching { d.name }.getOrNull() ?: "").uppercase()
+    fun major(d: BluetoothDevice) = runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull()
+    val skip = setOf(android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO, android.bluetooth.BluetoothClass.Device.Major.PHONE,
+        android.bluetooth.BluetoothClass.Device.Major.COMPUTER, android.bluetooth.BluetoothClass.Device.Major.PERIPHERAL, android.bluetooth.BluetoothClass.Device.Major.WEARABLE)
+    val first = l.filter { it.address == lastGood }
+    val named = l.filter { d -> hints.any { name(d).contains(it) } && d !in first }
+    val unc = l.filter { major(it) == android.bluetooth.BluetoothClass.Device.Major.UNCATEGORIZED && it !in first && it !in named }
+    val rest = l.filter { it !in first && it !in named && it !in unc && (major(it) ?: -1) !in skip }
+    return (first + named + unc + rest).take(6)
 }
 
 /**
@@ -42,13 +60,34 @@ class ObdLink {
     private var forscan = false
     private val spp = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
+    var lastError = ""
+
+    /** Trois méthodes, car selon les boîtiers une seule marche : SPP sécurisé, SPP non sécurisé, puis canal RFCOMM 1 (astuce classique des ELM327 clones). */
     @SuppressLint("MissingPermission")
-    fun open(d: BluetoothDevice): Boolean = try {
-        close()
-        BluetoothAdapter.getDefaultAdapter()?.cancelDiscovery()
-        val s = d.createRfcommSocketToServiceRecord(spp)
-        s.connect(); sock = s; inp = s.inputStream; out = s.outputStream; true
-    } catch (e: IOException) { close(); false } catch (e: SecurityException) { close(); false }
+    fun open(d: BluetoothDevice): Boolean {
+        close(); lastError = ""
+        runCatching { BluetoothAdapter.getDefaultAdapter()?.cancelDiscovery() }
+        val tries: List<Pair<String, () -> BluetoothSocket>> = listOf(
+            "SPP" to { d.createRfcommSocketToServiceRecord(spp) },
+            "SPP non sécurisé" to { d.createInsecureRfcommSocketToServiceRecord(spp) },
+            "canal 1" to { d.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(d, 1) as BluetoothSocket }
+        )
+        for ((name, make) in tries) {
+            try {
+                val s = make()
+                s.connect(); sock = s; inp = s.inputStream; out = s.outputStream
+                Telemetry.log("${deviceLabel(d)} : connecté ($name)")
+                return true
+            } catch (e: SecurityException) {
+                lastError = "permission Bluetooth refusée"; Telemetry.log("${deviceLabel(d)} : permission refusée"); close(); return false
+            } catch (e: Exception) {
+                lastError = e.message ?: e.javaClass.simpleName
+                Telemetry.log("${deviceLabel(d)} : échec $name — $lastError"); runCatching { sock?.close() }; sock = null
+                try { Thread.sleep(400) } catch (ie: InterruptedException) {}
+            }
+        }
+        return false
+    }
 
     fun close() { runCatching { sock?.close() }; sock = null; inp = null; out = null; header = null }
 

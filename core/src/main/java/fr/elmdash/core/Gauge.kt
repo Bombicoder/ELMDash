@@ -73,6 +73,9 @@ val SeriesColors = listOf(GaugeCyan, GaugeAmber, GaugeViolet, GaugeGreen)
 /** true sur la montre (écran OLED rond) : fonds noirs purs, très peu de texte, mise en page centrée. */
 val LocalOled = compositionLocalOf { false }
 
+/** true sur une montre carrée / rectangulaire : mise en page verticale (cadran en haut, valeur dessous, textes plus grands). */
+val LocalRect = compositionLocalOf { false }
+
 /** Une lecture affichée sur un cadran (un cadran peut en porter jusqu'à 4). */
 data class Reading(val label: String, val unit: String, val value: Double?, val decimals: Int, val color: Color) {
     fun text(): String = if (value == null) "--" else "%.${decimals}f".format(value)
@@ -106,7 +109,7 @@ fun Gauge(style: Style, title: String, reads: List<Reading>, min: Double, max: D
  * Valeur centrée sous le pivot, unité dessous ; sur la montre (OLED) fond noir pur et peu de texte.
  */
 @Composable
-fun DialGauge(title: String, reads: List<Reading>, min: Double, max: Double, warn: Double?, modifier: Modifier = Modifier) {
+private fun DialFace(title: String, reads: List<Reading>, min: Double, max: Double, warn: Double?, inside: Boolean, modifier: Modifier = Modifier) {
     val warm = LocalWarm.current
     val oled = LocalOled.current
     val span = (max - min).coerceAtLeast(1e-6)
@@ -185,6 +188,7 @@ fun DialGauge(title: String, reads: List<Reading>, min: Double, max: Double, war
         }
 
         // Valeur : centrée sous le pivot, taille adaptée au nombre de chiffres ; unité dessous (ou dans le libellé s'il y a plusieurs lectures)
+        if (inside) {
         val txt = prim.text()
         val base = if (extras.isEmpty()) 0.19f else 0.16f
         val vSize = minOf(base, 0.66f / (txt.length.coerceAtLeast(2) * 0.6f))
@@ -201,6 +205,39 @@ fun DialGauge(title: String, reads: List<Reading>, min: Double, max: Double, war
         if (!(oled && extras.size >= 2)) Text(bottom, color = warm?.color ?: theme, fontSize = sp(if (warm != null) 0.065f else 0.055f), maxLines = 1,
             fontWeight = if (warm != null) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = w * (if (oled) 0.12f else 0.05f)))
+        }
+    }
+}
+
+/**
+ * Manomètre. Montre ronde : texte à l'intérieur du cadran. Montre carrée / rectangulaire : le cadran en haut,
+ * la valeur en GROS dessous, puis unité / libellé (ou état de chauffe) : on profite de toute la hauteur.
+ */
+@Composable
+fun DialGauge(title: String, reads: List<Reading>, min: Double, max: Double, warn: Double?, modifier: Modifier = Modifier) {
+    val rect = LocalRect.current && LocalOled.current
+    if (!rect) { DialFace(title, reads, min, max, warn, true, modifier); return }
+    val warm = LocalWarm.current
+    val prim = reads.first(); val extras = reads.drop(1)
+    val span = (max - min).coerceAtLeast(1e-6)
+    val f = fracOf(prim.value, min, span)
+    val wf = warn?.let { ((it - min) / span).toFloat().coerceIn(0f, 1f) }
+    val limit = if (wf != null && wf > 0.08f) wf else null
+    val q = if (limit != null) ((f - limit * 0.5f) / (limit * 0.5f)).coerceIn(0f, 1f) else 0f
+    val over = limit != null && f >= limit
+    val col = if (prim.value == null) GaugeGrey else if (over) GaugeRed else lerp(Color.White, rampColor(prim.color, q), q)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val d = LocalDensity.current
+        val txt = prim.text()
+        val big = with(d) { minOf(maxWidth * 0.92f / (txt.length.coerceAtLeast(2) * 0.6f), maxHeight * (if (extras.isEmpty()) 0.27f else 0.22f)).toSp() }
+        val small = with(d) { minOf(maxWidth * 0.075f, maxHeight * 0.07f).toSp() }
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { DialFace(title, reads, min, max, warn, false) }
+            Text(txt, color = col, fontSize = big, fontWeight = FontWeight.Bold, maxLines = 1)
+            extras.forEach { e -> Text("● ${e.text()}", color = e.color, fontSize = small, maxLines = 1) }
+            Text(warm?.text() ?: (tr(title) + if (prim.unit.isNotEmpty()) " · " + prim.unit else ""), color = warm?.color ?: GaugeGrey, fontSize = small, maxLines = 1,
+                fontWeight = if (warm != null) FontWeight.SemiBold else FontWeight.Normal)
+        }
     }
 }
 
@@ -208,7 +245,8 @@ fun DialGauge(title: String, reads: List<Reading>, min: Double, max: Double, war
 private fun CardFrame(modifier: Modifier, content: @Composable BoxWithConstraintsScope.() -> Unit) {
     val warm = LocalWarm.current
     val oled = LocalOled.current
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(if (oled) 28.dp else 18.dp))
+    val rectMode = LocalRect.current
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(if (oled && !rectMode) 28.dp else if (oled) 14.dp else 18.dp))
         .then(if (oled) Modifier else Modifier.background(Brush.verticalGradient(listOf(Color(0xFF0C141B), Color(0xFF020407)))))
         .padding(if (oled) 6.dp else 10.dp)) {
         content()

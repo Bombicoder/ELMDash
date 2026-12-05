@@ -64,7 +64,8 @@ data class Settings(
     val watchDtc: Boolean = true,        // page « codes défaut » sur la montre
     val lang: String = "",              // "" = automatique (langue du système si disponible, sinon anglais)
     val injName: String = "",           // injecteur choisi dans le catalogue
-    val fuelCal: Double = 1.0            // facteur d'étalonnage carburant (plein à plein)
+    val fuelCal: Double = 1.0,           // facteur d'étalonnage carburant (plein à plein)
+    val watchShape: String = "auto"     // "auto" (détection), "round" ou "rect" (montre carrée / rectangulaire)
 )
 data class Config(val pages: List<PageCfg>, val custom: List<PidDef>, val warm: WarmCfg, val settings: Settings)
 
@@ -148,6 +149,12 @@ object Pids {
 }
 
 object Telemetry {
+    /** Journal de connexion (dernières lignes) : affiché dans Réglages › Boîtier pour comprendre un échec. */
+    val diag = MutableStateFlow<List<String>>(emptyList())
+    fun log(msg: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        diag.value = (diag.value + "$t  $msg").takeLast(40)
+    }
     val values = MutableStateFlow<Map<String, Double>>(emptyMap())
     val status = MutableStateFlow("Déconnecté")
     val link = MutableStateFlow(Link.OFF)
@@ -232,14 +239,14 @@ object Codec {
     fun settingsToJson(s: Settings) = JSONObject().put("mac", s.deviceMac).put("eth", s.ethanolPct).put("box", s.boxEnabled)
         .put("ref", s.ecuRefEthanol).put("mode", s.fuelMode.name).put("cyl", s.cylinders).put("cc", s.injectorCcMin)
         .put("dead", s.deadTimeMs).put("sim", s.simulate).put("wd", s.watchDirect).put("ws", s.watchScale)
-        .put("proto", s.proto.name).put("wdtc", s.watchDtc).put("lang", s.lang).put("inj", s.injName).put("cal", s.fuelCal)
+        .put("proto", s.proto.name).put("wdtc", s.watchDtc).put("lang", s.lang).put("inj", s.injName).put("cal", s.fuelCal).put("wshape", s.watchShape)
 
     fun settingsFromJson(o: JSONObject) = Settings(o.optString("mac"), o.optDouble("eth", 85.0), o.optBoolean("box", true),
         o.optDouble("ref", 5.0), runCatching { FuelMode.valueOf(o.optString("mode", "MAF")) }.getOrDefault(FuelMode.MAF),
         o.optInt("cyl", 4), o.optDouble("cc", 200.0), o.optDouble("dead", 0.8), o.optBoolean("sim", false),
         o.optBoolean("wd", false), o.optDouble("ws", 1.0),
         runCatching { ProtoMode.valueOf(o.optString("proto", "CLASSIC")) }.getOrDefault(ProtoMode.CLASSIC), o.optBoolean("wdtc", true),
-        o.optString("lang"), o.optString("inj"), o.optDouble("cal", 1.0))
+        o.optString("lang"), o.optString("inj"), o.optDouble("cal", 1.0), o.optString("wshape", "auto"))
 
     fun warmToJson(w: WarmCfg) = JSONObject().put("on", w.enabled).put("pid", w.pid).put("ready", w.ready).put("hot", w.hot)
     fun warmFromJson(o: JSONObject) = WarmCfg(o.optBoolean("on", true), o.optString("pid", "COOLANT"), o.optDouble("ready", 85.0), o.optDouble("hot", 108.0))

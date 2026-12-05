@@ -73,6 +73,7 @@ object WatchState {
     val bright = MutableStateFlow(0.8f)           // luminosité fixe de l'appli (jamais automatique)
     val scale = MutableStateFlow(1f)              // taille du cadran
     val rot = MutableStateFlow(0f)                // rotation (position de la couronne)
+    val shape = MutableStateFlow("auto")         // auto | round | rect
     @Volatile var lastMsg = 0L
     private var loaded = false
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences("w", Context.MODE_PRIVATE)
@@ -83,6 +84,7 @@ object WatchState {
         direct.value = p.getBoolean("direct", false); sim.value = p.getBoolean("sim", false); mac.value = p.getString("mac", "") ?: ""
         bright.value = p.getFloat("bright", 0.8f); scale.value = p.getFloat("scale", 1f); rot.value = p.getFloat("rot", 0f)
         I18n.set(p.getString("lang", "") ?: "")
+        shape.value = p.getString("shape", "auto") ?: "auto"
         p.getString("cfg", null)?.let { applyConfig(c, it, false) }
     }
     fun setDirect(c: Context, v: Boolean) { direct.value = v; sp(c).edit().putBoolean("direct", v).apply() }
@@ -91,13 +93,14 @@ object WatchState {
     fun setBright(c: Context, v: Float) { bright.value = v.coerceIn(0.05f, 1f); sp(c).edit().putFloat("bright", bright.value).apply() }
     fun addBright(c: Context, d: Float) = setBright(c, ((bright.value + d) * 20).roundToInt() / 20f)
     fun setScale(c: Context, v: Float) { scale.value = v.coerceIn(0.6f, 1.6f); sp(c).edit().putFloat("scale", scale.value).apply() }
+    fun setShape(c: Context, v: String) { shape.value = v; sp(c).edit().putString("shape", v).apply() }
     fun setLang(c: Context, code: String) { I18n.set(code); sp(c).edit().putString("lang", code).apply() }
     fun setRot(c: Context, v: Float) { rot.value = ((v % 360f) + 360f) % 360f; sp(c).edit().putFloat("rot", rot.value).apply() }
 
     fun applyConfig(c: Context, json: String, applyScale: Boolean = true) {
         runCatching { Codec.configFromJson(json) }.onSuccess { cfg ->
             pages.value = cfg.pages; custom.value = cfg.custom; warm.value = cfg.warm; settings.value = cfg.settings
-            if (applyScale) { setScale(c, cfg.settings.watchScale.toFloat()); if (cfg.settings.lang.isNotEmpty()) setLang(c, cfg.settings.lang) }   // la taille réglée sur le téléphone s'applique à la montre
+            if (applyScale) { setScale(c, cfg.settings.watchScale.toFloat()); if (cfg.settings.lang.isNotEmpty()) setLang(c, cfg.settings.lang); setShape(c, cfg.settings.watchShape) }   // la taille réglée sur le téléphone s'applique à la montre
             sp(c).edit().putString("cfg", json).apply()
         }
     }
@@ -167,6 +170,8 @@ fun WatchApp(act: WearMain) {
     val warmCfg by WatchState.warm.collectAsState(); val direct by WatchState.direct.collectAsState(); val st by WatchState.settings.collectAsState()
     val bright by WatchState.bright.collectAsState(); val scale by WatchState.scale.collectAsState(); val rot by WatchState.rot.collectAsState()
     val link by Telemetry.link.collectAsState(); val mil by Telemetry.mil.collectAsState()
+    val shape by WatchState.shape.collectAsState()
+    val isRect = when (shape) { "rect" -> true; "round" -> false; else -> !androidx.compose.ui.platform.LocalConfiguration.current.isScreenRound }
     val gauges = remember(pages) { pages.flatMap { it.gauges } }
     val dtcPage = st.watchDtc
     val total = gauges.size + (if (dtcPage) 1 else 0) + 1            // + codes défaut + réglages
@@ -202,7 +207,7 @@ fun WatchApp(act: WearMain) {
             .graphicsLayer { rotationZ = rot; scaleX = scale; scaleY = scale }
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { o -> WatchState.addBright(ctx, if (o.y < size.height / 2f) 0.1f else -0.1f) }) }) {
 
-            CompositionLocalProvider(LocalWarm provides warmUi, LocalOled provides true) {
+            CompositionLocalProvider(LocalWarm provides warmUi, LocalOled provides true, LocalRect provides isRect) {
                 HorizontalPager(pager, Modifier.fillMaxSize()
                     .onRotaryScrollEvent { e ->                      // molette : change de cadran
                         acc += e.verticalScrollPixels
@@ -215,7 +220,7 @@ fun WatchApp(act: WearMain) {
                     }.focusRequester(fr).focusable()
                 ) { i ->
                     when {
-                        i < gauges.size -> GaugePage(listOf(gauges[i]), values, custom, cellPad = 0.dp, cardInset = PaddingValues(horizontal = 20.dp, vertical = 38.dp))
+                        i < gauges.size -> GaugePage(listOf(gauges[i]), values, custom, cellPad = if (isRect) 2.dp else 0.dp, cardInset = if (isRect) PaddingValues(0.dp) else PaddingValues(horizontal = 20.dp, vertical = 38.dp))
                         dtcPage && i == gauges.size -> WatchDtcPage(isCurrent = pager.currentPage == i)
                         else -> WatchSettingsPage(isCurrent = pager.currentPage == i)
                     }
@@ -285,6 +290,7 @@ fun WatchSettingsPage(isCurrent: Boolean) {
     val direct by WatchState.direct.collectAsState(); val sim by WatchState.sim.collectAsState(); val mac by WatchState.mac.collectAsState()
     val scale by WatchState.scale.collectAsState(); val rot by WatchState.rot.collectAsState(); val bright by WatchState.bright.collectAsState()
     val link by Telemetry.link.collectAsState(); val status by Telemetry.status.collectAsState()
+    val shapeNow by WatchState.shape.collectAsState()
     val devices = remember(direct) { bondedDevices(ctx).map { (runCatching { it.name }.getOrNull() ?: "?") to it.address } }
     WatchScrollPage(isCurrent) {
         Text("Réglages montre", fontSize = 13.sp, color = Color.White)
@@ -294,6 +300,8 @@ fun WatchSettingsPage(isCurrent: Boolean) {
         Chip(if (direct) "Connexion directe : OUI" else "Connexion directe : NON", direct) { WatchState.setDirect(ctx, !direct) }
         Chip(if (sim) "Simulation : oui" else "Simulation : non", sim) { WatchState.setSim(ctx, !sim) }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { Lang.values().forEach { l -> Chip(l.flag, I18n.lang == l) { WatchState.setLang(ctx, l.code) } } }
+        Text("Forme de la montre", fontSize = 10.sp, color = GaugeGrey)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("auto" to "Automatique", "round" to "Ronde", "rect" to "Rectangulaire").forEach { (k, n) -> Chip(n, shapeNow == k) { WatchState.setShape(ctx, k) } } }
         Text("Boîtier (appairé à la montre)", fontSize = 10.sp, color = GaugeGrey)
         devices.forEach { (n, a) -> Chip(n, mac == a) { WatchState.setMac(ctx, a) } }
         if (devices.isEmpty()) Text("Appairer l'ELM327 dans Réglages › Connectivité › Bluetooth de la montre", fontSize = 9.sp, color = GaugeGrey, textAlign = TextAlign.Center)

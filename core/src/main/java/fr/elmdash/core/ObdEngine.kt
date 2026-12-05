@@ -41,6 +41,7 @@ class ObdEngine(
         Telemetry.calActive.value = calSp.getBoolean("active", false)
         Telemetry.calKm.value = calSp.getFloat("km", 0f).toDouble(); Telemetry.calL.value = calSp.getFloat("l", 0f).toDouble()
         var lastSave = 0L
+        val lastGood = ctx.getSharedPreferences("elmdash_conn", Context.MODE_PRIVATE)
         fun saveCal() { calSp.edit().putBoolean("active", Telemetry.calActive.value).putFloat("km", Telemetry.calKm.value.toFloat()).putFloat("l", Telemetry.calL.value.toFloat()).apply() }
         try {
             while (isActive) {
@@ -48,10 +49,34 @@ class ObdEngine(
                 if (paused()) { link.close(); set(Link.OFF, "Boîtier utilisé par un autre appareil"); delay(1500); continue }
                 link.emu = if (st.simulate) ElmEmulator() else null
                 if (st.simulate && Sim.state.value.adapterAbsent) { set(Link.OFF, "Boîtier absent (simulation)"); delay(1000); continue }
-                val dev = if (st.simulate) null else findBonded(ctx, mac())
-                if (dev == null && !st.simulate) { set(Link.OFF, "Aucun boîtier sélectionné (Réglages › Boîtier)"); delay(3000); continue }
-                set(Link.CONNECTING, "Connexion au boîtier…")
-                if (!(st.simulate || link.open(dev!!))) { set(Link.OFF, "Boîtier injoignable (branché et à portée ?)"); delay(3000); continue }
+                if (!st.simulate) {
+                    if (android.os.Build.VERSION.SDK_INT >= 31 && ctx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        set(Link.OFF, "Autorisation « Appareils à proximité » refusée : Paramètres Android › Applications › ELMDash › Autorisations")
+                        Telemetry.log("permission BLUETOOTH_CONNECT manquante"); delay(3000); continue
+                    }
+                    val adapter = runCatching { ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter }.getOrNull()
+                    if (adapter == null) { set(Link.OFF, "Cet appareil n'a pas de Bluetooth"); delay(5000); continue }
+                    if (!adapter.isEnabled) { set(Link.OFF, "Bluetooth désactivé : l'activer dans Android"); Telemetry.log("Bluetooth éteint"); delay(2500); continue }
+                    if (bondedDevices(ctx).isEmpty()) {
+                        set(Link.OFF, "Aucun appareil Bluetooth appairé : appairer le boîtier dans les réglages Bluetooth d'Android (code 1234 ou 0000)")
+                        Telemetry.log("aucun appareil appairé"); delay(3000); continue
+                    }
+                }
+                val cands = if (st.simulate) emptyList() else candidateDevices(ctx, mac(), lastGood.getString("mac", "") ?: "")
+                if (!st.simulate && cands.isEmpty()) {
+                    set(Link.OFF, "Le boîtier choisi n'est plus appairé : le choisir à nouveau (Réglages › Boîtier)"); Telemetry.log("boîtier choisi introuvable parmi les appareils appairés"); delay(3000); continue
+                }
+                var opened = st.simulate
+                var tried = ""
+                for (dev in cands) {
+                    if (!isActive || Telemetry.reconnect.value) break
+                    set(Link.CONNECTING, "Connexion à ${runCatching { dev.name }.getOrNull() ?: dev.address}…")
+                    if (link.open(dev)) { opened = true; lastGood.edit().putString("mac", dev.address).apply(); break }
+                    tried = (runCatching { dev.name }.getOrNull() ?: dev.address) + " : " + link.lastError
+                }
+                if (!opened) {
+                    set(Link.OFF, "Boîtier injoignable ($tried). Allumé et branché à la prise OBD ? Pas déjà connecté à un autre téléphone ?"); delay(3000); continue
+                }
                 set(Link.ADAPTER_OK, "Boîtier connecté · recherche du calculateur…")
                 if (!link.init(st.proto)) { link.close(); set(Link.ADAPTER_OK, "Boîtier OK mais calculateur muet (contact mis ?)"); delay(3000); continue }
                 Telemetry.adapterInfo.value = link.info

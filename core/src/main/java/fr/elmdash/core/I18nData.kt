@@ -365,9 +365,23 @@ Véhicule¦Vehicle¦Vehículo¦Fahrzeug
 ＋ Cadran¦＋ Gauge¦＋ Indicador¦＋ Anzeige
 """
 
+    private val PX = """
+Journal de connexion¦Connection log¦Registro de conexión¦Verbindungsprotokoll
+Rien pour l'instant.¦Nothing yet.¦Nada por ahora.¦Noch nichts.
+Copier le journal¦Copy log¦Copiar registro¦Protokoll kopieren
+Essaie les appareils appairés (OBD, ELM, V-LINK… d'abord) jusqu'à trouver le boîtier.¦Tries the paired devices (OBD, ELM, V-LINK… first) until the adapter is found.¦Prueba los dispositivos emparejados (primero OBD, ELM, V-LINK…) hasta encontrar el adaptador.¦Probiert die gekoppelten Geräte (zuerst OBD, ELM, V-LINK …), bis der Adapter gefunden ist.
+Forme de la montre¦Watch shape¦Forma del reloj¦Form der Uhr
+Automatique¦Automatic¦Automático¦Automatisch
+Ronde¦Round¦Redonda¦Rund
+Rectangulaire¦Rectangular¦Rectangular¦Rechteckig
+Détectée par la montre (ronde ou rectangulaire).¦Detected by the watch (round or rectangular).¦Detectada por el reloj (redonda o rectangular).¦Von der Uhr erkannt (rund oder rechteckig).
+Valeur dans le cadran, textes réduits, tout centré.¦Value inside the dial, reduced text, everything centered.¦Valor dentro del indicador, textos reducidos, todo centrado.¦Wert im Zifferblatt, reduzierter Text, alles zentriert.
+Mise en page pour montres carrées ou rectangulaires : cadran en haut, valeur en gros dessous.¦Layout for square or rectangular watches: dial on top, large value below.¦Diseño para relojes cuadrados o rectangulares: indicador arriba, valor grande debajo.¦Layout für quadratische oder rechteckige Uhren: Anzeige oben, große Zahl darunter.
+"""
+
     val table: Map<String, List<String>> by lazy {
         val m = HashMap<String, List<String>>()
-        for (part in listOf(P0, P1, P2, P3, P4, P5, P6)) {
+        for (part in listOf(P0, P1, P2, P3, P4, P5, P6, PX)) {
             for (line in part.lines()) {
                 if (line.isBlank()) continue
                 val f = line.split('¦')
