@@ -116,24 +116,41 @@ class ObdLink {
             .joinToString("") { it.replace(Regex("^[0-9A-F]:"), "") }
     }
 
+    /** Envoie une commande et la journalise (commande → réponse brute) dans Réglages › Boîtier › Journal. */
+    private fun tx(cmd: String, timeoutMs: Long = 2000): String {
+        val r = send(cmd, timeoutMs)
+        if (emu == null) Telemetry.log("› $cmd → " + r.replace("\r", " ").replace("\n", " ").trim().replace(Regex("\\s+"), " ").take(90).ifEmpty { "(rien)" })
+        return r
+    }
+
     fun init(mode: ProtoMode): Boolean {
         forscan = mode == ProtoMode.FORSCAN
-        var v = send("ATZ", 3500)
-        if (!v.uppercase().contains("ELM")) { Thread.sleep(600); v = send("ATZ", 3500) }
+        if (emu == null) Telemetry.log("— initialisation du boîtier (mode ${mode.name}) —")
+        var v = tx("ATZ", 3500)
+        if (!v.uppercase().contains("ELM")) { Thread.sleep(800); v = tx("ATZ", 3500) }
+        if (emu == null && !v.uppercase().contains("ELM")) Telemetry.log("⚠ pas de réponse « ELM327 » à ATZ : ce n'est peut-être pas le bon appareil Bluetooth")
         val ver = Regex("ELM327[^\\r\\n]*", RegexOption.IGNORE_CASE).find(v)?.value ?: ""
-        for (c in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATCAF1")) send(c)
+        for (c in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATCAF1")) tx(c)
         header = null
         val order = when (mode) {
-            ProtoMode.CLASSIC -> listOf("3", "0", "1", "5", "4", "2", "6", "7", "8", "9")
+            ProtoMode.CLASSIC -> listOf("3", "4", "5", "0", "1", "2", "6", "7", "8", "9")
             ProtoMode.ISO -> listOf("3", "5", "4")
             ProtoMode.STANDARD -> listOf("0", "6", "7", "8", "9", "5", "4", "3", "1", "2")
             ProtoMode.FORSCAN -> listOf("6", "8", "7", "9", "0")
         }
         var ok = false
         for (p in order) {
-            send("ATSP$p")
-            val wait = when (p) { "6", "7", "8", "9" -> 5000L; "0", "3", "4", "5" -> 15000L; else -> 7000L }
-            if (clean(send("0100", wait)).contains("4100")) { proto = p; ok = true; break }
+            val kline = p in listOf("3", "4", "5")
+            tx("ATSP$p")
+            if (kline) tx("ATSTFF")          // délai de réponse maximal pendant l'initialisation : certains vieux calculateurs sont lents
+            val wait = when (p) { "6", "7", "8", "9" -> 5000L; "0" -> 30000L; "3", "4", "5" -> 20000L; else -> 7000L }
+            var r = tx("0100", wait)
+            var tries = 1
+            // « BUS INIT: OK » = le calculateur a répondu à l'initialisation : le protocole est bon, on redemande la liste des PID
+            while (!clean(r).contains("4100") && clean(r).contains("BUSINIT:OK") && tries < 3) { Thread.sleep(700); r = tx("0100", 6000); tries++ }
+            if (clean(r).contains("4100")) { proto = p; ok = true; if (kline) tx("ATST64"); break }
+            // un calculateur K-line qui vient d'échouer à l'initialisation a besoin de quelques secondes avant d'en accepter une nouvelle
+            if (kline) Thread.sleep(5000)
         }
         if (ok) {
             val dp = send("ATDP").trim().replace("\r", " ").replace("\n", " ")

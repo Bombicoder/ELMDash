@@ -91,7 +91,7 @@ private fun BoxSection(app: AppState, onSim: () -> Unit) {
     val diag by Telemetry.diag.collectAsState()
     Section("Journal de connexion") {
         if (diag.isEmpty()) Text("Rien pour l'instant.", fontSize = 12.sp, color = GaugeGrey)
-        else Text(diag.takeLast(12).joinToString("\n"), fontSize = 11.sp, color = GaugeGrey)
+        else Text(diag.takeLast(45).joinToString("\n"), fontSize = 11.sp, color = GaugeGrey)
         if (diag.isNotEmpty()) OutlinedButton({ (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("journal", diag.joinToString("\n"))) }) { Text("Copier le journal") }
     }
     Section("Protocole") {

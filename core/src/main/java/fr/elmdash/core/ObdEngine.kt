@@ -78,7 +78,7 @@ class ObdEngine(
                     set(Link.OFF, "Boîtier injoignable ($tried). Allumé et branché à la prise OBD ? Pas déjà connecté à un autre téléphone ?"); delay(3000); continue
                 }
                 set(Link.ADAPTER_OK, "Boîtier connecté · recherche du calculateur…")
-                if (!link.init(st.proto)) { link.close(); set(Link.ADAPTER_OK, "Boîtier OK mais calculateur muet (contact mis ?)"); delay(3000); continue }
+                if (!link.init(st.proto)) { link.close(); set(Link.ADAPTER_OK, "Boîtier OK mais calculateur muet (contact mis ?). Détails : Réglages › Boîtier › Journal"); delay(3000); continue }
                 Telemetry.adapterInfo.value = link.info
                 runCatching { scan(link) }      // liste des données lisibles, refaite à chaque connexion
                 val okLink = if (st.simulate) Link.SIM else Link.LIVE

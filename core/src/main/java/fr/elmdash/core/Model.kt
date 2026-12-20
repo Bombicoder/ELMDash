@@ -153,7 +153,7 @@ object Telemetry {
     val diag = MutableStateFlow<List<String>>(emptyList())
     fun log(msg: String) {
         val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        diag.value = (diag.value + "$t  $msg").takeLast(40)
+        diag.value = (diag.value + "$t  $msg").takeLast(90)
     }
     val values = MutableStateFlow<Map<String, Double>>(emptyMap())
     val status = MutableStateFlow("Déconnecté")

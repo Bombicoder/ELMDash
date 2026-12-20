@@ -366,6 +366,7 @@ Véhicule¦Vehicle¦Vehículo¦Fahrzeug
 """
 
     private val PX = """
+Boîtier OK mais calculateur muet (contact mis ?). Détails : Réglages › Boîtier › Journal¦Adapter OK but the ECU is silent (ignition on?). Details: Settings › Adapter › Log¦Adaptador OK pero la centralita no responde (¿contacto puesto?). Detalles: Ajustes › Adaptador › Registro¦Adapter OK, aber das Steuergerät antwortet nicht (Zündung an?). Details: Einstellungen › Adapter › Protokoll
 Journal de connexion¦Connection log¦Registro de conexión¦Verbindungsprotokoll
 Rien pour l'instant.¦Nothing yet.¦Nada por ahora.¦Noch nichts.
 Copier le journal¦Copy log¦Copiar registro¦Protokoll kopieren

@@ -22,10 +22,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-          cache-disabled: true
 
       - name: Compiler téléphone + montre
-        run: gradle :mobile:assembleRelease :wear:assembleRelease --no-daemon --stacktrace
+        run: |
+          # 3 essais : un refus temporaire des dépôts (429) ne fait plus échouer toute la compilation
+          for i in 1 2 3; do
+            gradle :mobile:assembleRelease :wear:assembleRelease --no-daemon --stacktrace && exit 0
+            echo "Essai $i échoué, nouvelle tentative dans 90 s…"; sleep 90
+          done
+          exit 1
 
       - name: Nommer les APK avec le numéro de version
         run: |

@@ -47,3 +47,10 @@ En mode rectangulaire : cadran en haut, valeur en gros dessous, cartes plein éc
 - Détection automatique : essaie le dernier boîtier qui a marché, puis les appareils nommés OBD / ELM / V-LINK…, puis les appareils « non catégorisés », puis les autres appareils appairés.
 - Trois méthodes de connexion par appareil (SPP, SPP non sécurisé, canal RFCOMM 1).
 - Réglages › Boîtier › « Journal de connexion » : montre chaque essai et l'erreur exacte (bouton « Copier le journal »).
+
+## Si la compilation échoue avec « 429 Too Many Requests »
+C'est un refus temporaire de Maven Central (pas une erreur de code). Le projet utilise maintenant un miroir Google, des réessais automatiques et le cache Gradle ; en cas d'échec, relancer avec « Re-run all jobs ».
+
+## Dialogue avec le calculateur (K-line)
+- Réglages › Boîtier › Journal : chaque commande envoyée au boîtier et sa réponse brute (ATZ, ATSP3, 0100…), pour comprendre un échec.
+- Initialisation ISO 9141 / KWP : délai de réponse maximal (ATSTFF), nouvelle demande si « BUS INIT: OK », 5 s d'attente entre deux tentatives K-line.
